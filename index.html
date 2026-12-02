@@ -10,12 +10,111 @@
 html,body{margin:0;height:100%;background:#0f1514;color:#eef2ef;font:16px system-ui,sans-serif}
 iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#f3f1ea}
 #msg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;z-index:-1}
+/* entrada: el logo de cubitos de Unidad+ mientras carga */
+#splash{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:radial-gradient(ellipse at 50% 45%,#0c2519 0%,#050f0b 70%);transition:opacity .4s ease}
+#splash.out{opacity:0;pointer-events:none}
+.lgtet{width:min(78vw,320px);height:min(70vw,285px);position:relative}
+.lgtet canvas{display:block}
+#splash .wm{font-weight:700;font-size:28px;letter-spacing:.5px;opacity:0;transform:translateY(6px);animation:wm .4s 1.35s ease-out forwards}
+#splash.corta .wm{animation-delay:.45s}
+#splash .wm span{color:#8fc263}
+#splash .cg{font-size:13px;color:#8aa597;opacity:0;transition:opacity .4s}
+@keyframes wm{to{opacity:1;transform:none}}
 </style></head><body>
 <div id="msg">Cargando…<br>Si no aparece nada, comprueba que tienes conexión.</div>
 <iframe id="f" title="Puesto 346" allow="clipboard-write; web-share"></iframe>
+<div id="splash"><div class="lgtet lgintro" aria-hidden="true"><canvas></canvas></div><div class="wm">Puesto <span>346</span></div><div class="cg" id="cg">Conectando…</div></div>
 <script>
 // Dirección del cartero de Google (si algún día cambia, se cambia solo aquí)
 var URL_CARTERO = 'https://script.google.com/macros/s/AKfycbyur0mI5rKxBP6ZLMCLD0NjcUALK2Riz59K8D6KtG4OxC1H_l13ZaRpBFnFLMJQtMLd/exec';
-document.getElementById('f').src = URL_CARTERO;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function(){});
+(function(){
+  'use strict';
+  var LOGO_VB = '300 220 1560 1340';
+  var LOGO_PTS = ['410,285 720,358 1442,358 1758,288 1370,505 800,505', '365,355 748,583 1032,1077 1050,1495 966,1245 585,590', '1800,363 1418,585 1128,1080 1112,1495 1200,1245 1585,590'];
+  // la entrada completa solo la primera vez del día; el resto, corta
+  var sp = document.getElementById('splash'), larga = true;
+  try { var hoy = new Date().toDateString(); larga = localStorage.getItem('p346_splash') !== hoy; localStorage.setItem('p346_splash', hoy); } catch (e) {}
+  if (!larga) { sp.classList.add('corta'); sp.querySelector('.lgtet').classList.add('lgfast'); }
+  function tetStart() {
+    document.querySelectorAll('.lgtet canvas').forEach((cv) => {
+      if (cv.dataset.on) return; cv.dataset.on = '1';
+      const box = cv.parentNode, W = box.clientWidth || 240, H = box.clientHeight || 210, dpr = Math.max(2.5, window.devicePixelRatio || 1);
+      cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px';
+      const cx = cv.getContext('2d'); cx.scale(dpr, dpr);
+      const vb = LOGO_VB.split(' ').map(Number), P = LOGO_PTS.map((s) => s.split(' ').map((p) => p.split(',').map(Number)));
+      const sc = Math.min(W / vb[2], H / vb[3]) * 0.98, ox = (W - vb[2] * sc) / 2 - vb[0] * sc, oy = (H - vb[3] * sc) / 2 - vb[1] * sc;
+      const pts = P.map((pl) => pl.map(([x, y]) => [x * sc + ox, y * sc + oy]));
+      const ins = (x, y, pl) => { let c = false; for (let i = 0, j = pl.length - 1; i < pl.length; j = i++) { const [xi, yi] = pl[i], [xj, yj] = pl[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+      const cs = 3, cells = [];
+      for (let y = 0; y < H; y += cs) for (let x = 0; x < W; x += cs) { const pi = pts.findIndex((pl) => ins(x + cs / 2, y + cs / 2, pl)); if (pi >= 0) cells.push({ x, y, pi, r: Math.random() * 6.28, k: 0.5 + Math.random(), n: Math.random(), m: Math.random() }); }
+      const E = [W / 2, oy + 640 * sc], R0 = Math.hypot(W, H) / 2;
+      for (const c of cells) { c.d = Math.hypot(c.x - E[0], c.y - E[1]); c.a = Math.atan2(c.y - E[1], c.x - E[0]); }
+      const bell = (u) => (u <= 0 || u >= 1 ? 0 : Math.pow(Math.sin(u * Math.PI), 2));
+      let tFin = null; const quiet = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+      let amp = 0, glitch = 0, last = '', eye = [255, 40, 30], t0 = performance.now() - (box.classList.contains('lgfast') ? 800 : 0);
+      const voz = (t) => Math.max(0, Math.min(1, Math.sin(t * 2.3) * 0.45 + Math.sin(t * 6.1 + 1) * 0.3 + Math.sin(t * 1.1) * 0.45 + 0.2));
+      const frame = (now) => {
+        if (!cv.isConnected) return;
+        const dlg = cv.closest('dialog'), done = !!(dlg && dlg.classList.contains('srdone')), red = !!(dlg && dlg.classList.contains('srred'));
+        const t = (now - t0) / 1000, intro = box.classList.contains('lgintro'), fin = done || (dlg && dlg.dataset.tetFin === '1') || (intro && t > 1.35);
+        if (fin && tFin === null) tFin = t; if (!fin) tFin = null;
+        const big = dlg && dlg.querySelector('.srbig'), txt = big ? big.textContent : '';
+        if (txt !== last) { if (last && !fin) glitch = 1; last = txt; }
+        const tgt = quiet ? 0 : intro ? (t > 1.1 && t < 1.8 ? 1 : 0.15) : fin ? (red ? 0.18 + 0.12 * Math.sin(t * 1.6) : 0) : voz(t);
+        amp += (tgt - amp) * 0.08; glitch *= 0.85;
+        const want = fin && !red ? [70, 220, 150] : [255, 40, 30];
+        eye = eye.map((v, i) => v + (want[i] - v) * 0.05);
+        const brt = 0.5 + 0.5 * Math.sin(t * 0.9);
+        // reflejo: una franja de luz cruza el logo en diagonal (al formarse y luego cada pocos segundos)
+        const sw = intro ? (t - 1.15) * 330 - 60 : ((t % 6.5) - 1) * 200 - 60, swOn = !quiet && sw > -80 && sw < W + H;
+        cx.clearRect(0, 0, W, H);
+        for (const c of cells) {
+          const d = Math.hypot(c.x - E[0], c.y - E[1]);
+          const v = amp * Math.pow(Math.max(0, Math.sin(d * 0.08 - t * 6)), 6) * c.k, lift = v * 2.6;
+          const gx = glitch > 0.2 && Math.abs(c.y - ((t * 200) % H)) < 12 ? (c.n - 0.5) * 10 * glitch : 0;
+          // elucubrando: al empezar los cubos llegan de todas partes y forman el logo; luego cada pieza se deshace, gira alrededor del ojo y vuelve a su sitio
+          let L = quiet ? 0 : Math.max(0, 1 - Math.max(0, t * (intro ? 1.9 : 1) - c.d / R0 * 0.9 - c.n * 0.35) / 1.4);
+          if (!fin && !quiet) { const u = ((t - 2.2) / 2.4 - c.pi - c.n * 0.25) % 3; L = Math.max(L, 0.9 * bell(u < 0 ? u + 3 : u)); }
+          else if (fin && !intro) L *= Math.max(0, 1 - (t - (tFin || t)) / 0.8);
+          L = L * L * (3 - 2 * L);
+          let hx = c.x, hy = c.y;
+          if (L > 0.001) { const ang = c.a + L * (2.2 + c.m * 2.5) * (c.pi === 2 ? -1 : 1), rad = c.d + L * (18 + c.m * 70) * Math.sin(t * 1.3 + c.r); hx = E[0] + Math.cos(ang) * rad + L * 6 * Math.sin(t * 3 + c.r); hy = E[1] + Math.sin(ang) * rad + L * 6 * Math.cos(t * 2.6 + c.r); }
+          const x = hx + gx - lift * 0.5, y = hy - lift;
+          const q = swOn ? ((x + y) * 0.72 - sw) / 11 : 9, shine = q > -4 && q < 4 ? Math.exp(-q * q / 2) * (1 - L) : 0;
+          const l = (intro ? 40 : 30) + brt * 8 + c.n * 12 + (1 - y / H) * 16 + v * 130 + L * 70 + shine * 150;
+          cx.fillStyle = 'rgb(' + Math.round(l * 0.78) + ',' + Math.round(l * 0.98) + ',' + Math.round(l * 0.86) + ')';
+          if (L > 0.02) cx.fillStyle = 'rgba(' + Math.round(l * 0.7) + ',' + Math.round(l * 1.05) + ',' + Math.round(l * 0.95) + ',' + (1 - L * 0.35) + ')';
+          const sz = (cs - 0.4) * (1 - L * 0.3);
+          cx.fillRect(x, y, sz, sz);
+          if (L < 0.3 && v <= 0.12) { cx.fillStyle = 'rgba(200,235,215,' + (0.16 + shine * 0.6) + ')'; cx.fillRect(x, y, sz, 0.5); cx.fillRect(x, y, 0.5, sz); cx.fillStyle = 'rgba(0,0,0,.45)'; cx.fillRect(x + 0.5, y + sz - 0.5, sz - 0.5, 0.5); cx.fillRect(x + sz - 0.5, y + 0.5, 0.5, sz - 0.5); }
+          if (v > 0.12 && L < 0.05) { cx.fillStyle = 'rgba(190,220,200,' + Math.min(0.85, v * 0.9) + ')'; cx.fillRect(x, y, cs - 0.4, 0.55); cx.fillRect(x, y, 0.55, cs - 0.4); cx.fillStyle = 'rgba(0,0,0,' + Math.min(0.9, v) + ')'; cx.fillRect(x + 0.55, y + cs - 0.4, cs - 0.4, lift * 0.6 + 0.4); }
+        }
+        cx.save(); cx.shadowColor = 'rgba(143,194,99,.9)'; cx.shadowBlur = 6 + amp * 6; cx.strokeStyle = 'rgba(160,210,120,' + (0.35 + amp * 0.25) + ')'; cx.lineWidth = 0.9;
+        for (const pl of pts) { cx.beginPath(); pl.forEach(([x, y], i) => (i ? cx.lineTo(x, y) : cx.moveTo(x, y))); cx.closePath(); cx.stroke(); }
+        cx.restore();
+        const col = eye.map(Math.round).join(','), pul = 0.7 + amp * 0.6 + 0.08 * Math.sin(t * 2);
+        cx.fillStyle = 'rgba(0,0,0,.85)'; cx.beginPath(); cx.arc(E[0], E[1], 12, 0, 6.29); cx.fill();
+        const gr = cx.createRadialGradient(E[0], E[1], 0, E[0], E[1], 28 * pul);
+        gr.addColorStop(0, 'rgba(255,240,230,1)'); gr.addColorStop(0.12, 'rgba(' + col + ',1)'); gr.addColorStop(0.4, 'rgba(' + col + ',.35)'); gr.addColorStop(1, 'rgba(' + col + ',0)');
+        cx.fillStyle = gr; cx.beginPath(); cx.arc(E[0], E[1], 28 * pul, 0, 6.29); cx.fill();
+        cx.strokeStyle = 'rgba(' + col + ',' + (0.6 + amp * 0.4) + ')'; cx.lineWidth = 1.2;
+        cx.beginPath(); cx.arc(E[0], E[1], 6.5 + amp * 2, -1.2 + t * 0.4, 4.6 + t * 0.4); cx.stroke();
+        cx.fillStyle = 'rgba(255,245,240,.95)'; cx.beginPath(); cx.arc(E[0], E[1], 1.9 + amp, 0, 6.29); cx.fill();
+        { const fl = 46 * pul, lg = cx.createLinearGradient(E[0] - fl, 0, E[0] + fl, 0); lg.addColorStop(0, 'rgba(' + col + ',0)'); lg.addColorStop(0.5, 'rgba(255,235,225,.75)'); lg.addColorStop(1, 'rgba(' + col + ',0)'); cx.fillStyle = lg; cx.fillRect(E[0] - fl, E[1] - 0.6, fl * 2, 1.2); }
+        requestAnimationFrame(frame);
+      };
+      requestAnimationFrame(frame);
+    });
+  }
+  tetStart();
+  var listo = false, minimo = false, t0 = Date.now();
+  var fin = function(){ if (!listo || !minimo || sp.classList.contains('out')) return; sp.classList.add('out'); setTimeout(function(){ sp.remove(); }, 450); };
+  setTimeout(function(){ minimo = true; fin(); }, larga ? 2300 : 1000);
+  setTimeout(function(){ var c = document.getElementById('cg'); if (c && !listo) c.style.opacity = 1; }, 2600);
+  setTimeout(function(){ listo = true; minimo = true; fin(); }, 12000); // si Google tarda mucho, se quita igualmente
+  var f = document.getElementById('f');
+  f.addEventListener('load', function(){ listo = true; fin(); });
+  f.src = URL_CARTERO;
+})();
 </script></body></html>
