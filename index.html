@@ -116,5 +116,30 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
   var f = document.getElementById('f');
   f.addEventListener('load', function(){ listo = true; fin(); });
   f.src = URL_CARTERO;
+  // botón «atrás» de Android/tablet: se le pasa a la app (vuelve a la pantalla anterior) en vez de cerrarla;
+  // en la pantalla de inicio, la primera vez avisa y la segunda sale
+  (function(){
+    var espera = null, enVista = false;
+    var toast = document.createElement('div');
+    toast.style.cssText = 'position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:rgba(20,30,28,.94);color:#eef2ef;padding:10px 16px;border-radius:12px;font-size:15px;z-index:20;opacity:0;transition:opacity .25s;pointer-events:none';
+    toast.textContent = 'Pulsa otra vez «atrás» para salir'; document.body.appendChild(toast);
+    function guarda(){ try { if (!(history.state && history.state.p346 === 1)) history.pushState({ p346:1 }, ''); } catch(e){} }
+    function todas(w, d, out){ out.push(w); if (d < 5) { try { for (var i = 0; i < w.frames.length; i++) todas(w.frames[i], d + 1, out); } catch(e){} } return out; }
+    function deGoogle(o){ return /\.googleusercontent\.com$|^https:\/\/script\.google\.com$/.test(o || ''); }
+    try { history.replaceState({ p346:0 }, ''); } catch(e){}
+    window.addEventListener('message', function(e){
+      if (!deGoogle(e.origin) || !e.data || typeof e.data !== 'object') return;
+      if (e.data.p346 === 'v') { enVista = !e.data.casa; if (enVista) guarda(); }
+      if (e.data.p346 === 'r' && e.data.id === espera) { espera = null; if (e.data.casa) avisa(); else guarda(); }
+    });
+    function avisa(){ toast.style.opacity = '1'; clearTimeout(avisa.t); avisa.t = setTimeout(function(){ toast.style.opacity = '0'; }, 2200); }
+    window.addEventListener('popstate', function(e){
+      if (e.state && e.state.p346 === 1) return;
+      var id = Date.now(); espera = id;
+      todas(f.contentWindow, 0, []).forEach(function(w){ try { w.postMessage({ p346:'atras', id:id }, '*'); } catch(x){} });
+      setTimeout(function(){ if (espera === id) { espera = null; avisa(); } }, 700);
+    });
+    guarda();
+  })();
 })();
 </script></body></html>
